@@ -6,6 +6,7 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom'
     const navigate = useNavigate()
     const [searchParams] = useSearchParams()
     const cadastroOk = searchParams.get('cadastro') === 'ok'
+    const saiuOk = searchParams.get('saiu') === 'ok' // ── NOVO ──
 
     const [email, setEmail] = useState('')
     const [senha, setSenha] = useState('')
@@ -74,6 +75,16 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom'
                 </p>
             </div>
             )}
+
+            {/* ── NOVO — confirmação de saída voluntária da família ── */}
+            {saiuOk && (
+            <div className="bg-[#F5EDE3] border border-[#8B6A3E] rounded-xl px-4 py-3 mb-6">
+                <p className="text-sm text-[#8B6A3E] font-semibold">
+                👋 Você saiu da família com sucesso.
+                </p>
+            </div>
+            )}
+            {/* ── FIM NOVO ── */}
 
             <h2 className="text-2xl font-bold text-[#2A1F3D] mb-1">
             Bem-vindo de volta

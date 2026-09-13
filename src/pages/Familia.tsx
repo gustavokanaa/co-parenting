@@ -4,7 +4,7 @@
     import { VINCULOS, labelVinculo, emojiVinculo, corVinculo } from '../lib/vinculos'
     import BottomNav from '../components/BottomNav'
     import { FamiliaSkeleton } from '../components/Skeleton'
-    import { IconTrash } from '@tabler/icons-react' // ── NOVO ──
+    import { IconTrash, IconLogout } from '@tabler/icons-react' // ── NOVO ──
 
     interface Membro {
     id: string
@@ -38,6 +38,11 @@ export default function Familia() {
     // ── NOVO — exclusão de participante ─────────────────────────────────
     const [modalExcluirMembro, setModalExcluirMembro] = useState<Membro | null>(null)
     const [excluindo, setExcluindo] = useState(false)
+    // ── FIM NOVO ──────────────────────────────────────────────────────
+
+    // ── NOVO — sair da família (o próprio usuário) ──────────────────────
+    const [modalSairFamilia, setModalSairFamilia] = useState(false)
+    const [saindo, setSaindo] = useState(false)
     // ── FIM NOVO ──────────────────────────────────────────────────────
 
     useEffect(() => {
@@ -175,6 +180,28 @@ export default function Familia() {
     }
     // ── FIM NOVO ──────────────────────────────────────────────────────
 
+    // ── NOVO — sair da família (o próprio usuário) ──────────────────────
+    async function confirmarSairFamilia() {
+        setSaindo(true)
+
+        // sair_da_familia() é SECURITY DEFINER e remove SÓ o vínculo do
+        // próprio auth.uid() — nunca aceita id de outro membro como parâmetro.
+        // Como é RPC (não dá pra encadear .select() como no delete direto),
+        // a checagem explícita de sucesso é: data === true (a função retorna
+        // null se nenhuma linha foi afetada, ex.: RLS/erro inesperado).
+        const { data, error } = await supabase.rpc('sair_da_familia')
+
+        if (error || data !== true) {
+            setSaindo(false)
+            mostrarToast('Não foi possível sair da família. Tente novamente.')
+            return
+        }
+
+        await supabase.auth.signOut()
+        navigate('/login?saiu=ok')
+    }
+    // ── FIM NOVO ──────────────────────────────────────────────────────
+
     function getEmoji(vinculo: string) { return emojiVinculo(vinculo) }
     function getCorAvatar(vinculo: string) { return corVinculo(vinculo) }
 
@@ -238,6 +265,17 @@ export default function Familia() {
                         </div>
                         <p className="text-xs text-[#9B7FD4] font-medium">{labelVinculo(m.vinculo)} · Responsável Principal</p>
                         <p className="text-[10px] text-[#8A7A9B] mt-0.5">Desde {m.desde}</p>
+                        {/* ── NOVO — sair da família (só aparece no card do próprio usuário) ── */}
+                        {m.voce && (
+                            <button
+                                onClick={() => setModalSairFamilia(true)}
+                                className="mt-2 flex items-center gap-1 text-[10px] font-semibold text-[#E07A5F]"
+                            >
+                                <IconLogout size={12} strokeWidth={2} />
+                                Sair da família
+                            </button>
+                        )}
+                        {/* ── FIM NOVO ── */}
                     </div>
                     </div>
                 ))}
@@ -387,6 +425,38 @@ export default function Familia() {
                             className="flex-1 bg-[#9B7FD4] hover:bg-[#7B5BB4] text-white font-semibold py-4 rounded-full text-sm transition-colors disabled:opacity-60"
                         >
                             {excluindo ? 'Removendo...' : 'Remover'}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        )}
+        {/* ── FIM NOVO ──────────────────────────────────────────────── */}
+
+        {/* ── NOVO — Modal de confirmação de saída da família (próprio usuário) ── */}
+        {modalSairFamilia && (
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-30 px-5">
+                <div className="bg-[#FFF8F2] rounded-2xl p-6 w-full max-w-sm shadow-xl">
+                    <div className="flex flex-col items-center text-center gap-3">
+                        <IconLogout size={40} color="#E07A5F" strokeWidth={1.5} />
+                        <h2 className="text-lg font-bold text-[#2A1F3D]">Sair da família?</h2>
+                        <p className="text-sm text-[#8A7A9B] leading-relaxed">
+                            Você perderá o acesso a esta família e não poderá mais visualizar ou publicar no diário. Só será possível voltar caso receba um novo convite.
+                        </p>
+                    </div>
+                    <div className="flex gap-3 mt-6">
+                        <button
+                            onClick={() => setModalSairFamilia(false)}
+                            disabled={saindo}
+                            className="flex-1 border-2 border-[#E8D5F0] text-[#8A7A9B] font-semibold py-4 rounded-full text-sm disabled:opacity-60"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            onClick={confirmarSairFamilia}
+                            disabled={saindo}
+                            className="flex-1 bg-[#E07A5F] hover:bg-[#C96348] text-white font-semibold py-4 rounded-full text-sm transition-colors disabled:opacity-60"
+                        >
+                            {saindo ? 'Saindo...' : 'Sair da família'}
                         </button>
                     </div>
                 </div>
