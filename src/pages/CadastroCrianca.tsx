@@ -1,6 +1,7 @@
 ﻿import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useNavigate } from 'react-router-dom'
+import { IconChevronLeft } from '@tabler/icons-react' // ── NOVO ──
 
 const EMOJIS_CRIANCA = ['🧒', '👦', '👧', '👶', '🧑']
 
@@ -27,6 +28,20 @@ export default function CadastroCrianca() {
     const [serie, setSerie] = useState('')
     const [periodo, setPeriodo] = useState('')
     const [professora, setProfessora] = useState('')
+
+    // ── NOVO — sair do passo 1 (não há tela anterior segura: todo entry point
+    // deste fluxo é um redirect automático por falta de criança cadastrada,
+    // então "voltar" aqui significa abandonar o cadastro e ir para o Login,
+    // sem deslogar a sessão atual) ──────────────────────────────────────
+    function handleVoltarPasso1() {
+        const temDadosPreenchidos = nome.trim() !== '' || dataNascimento !== ''
+        if (temDadosPreenchidos) {
+            const confirmou = window.confirm('Tem certeza que deseja sair? Os dados preenchidos serão perdidos.')
+            if (!confirmou) return
+        }
+        navigate('/login')
+    }
+    // ── FIM NOVO ──────────────────────────────────────────────────────
 
     async function handleSalvar() {
     if (!nome.trim()) return setErro('Informe o nome da criança.')
@@ -79,7 +94,19 @@ export default function CadastroCrianca() {
     <div className="min-h-screen flex flex-col max-w-md mx-auto" style={{ background: 'linear-gradient(165deg, #2A1F3D 0%, #4A2E6A 40%, #9B7FD4 100%)' }}>
 
       {/* Hero */}
-        <div className="flex flex-col items-center pt-12 pb-8 px-6">
+        <div className="relative flex flex-col items-center pt-12 pb-8 px-6">
+        {/* ── NOVO — voltar do passo 1 (só aparece aqui; passos 2/3 mantêm o botão "← Voltar" próprio, que volta dentro do wizard) ── */}
+        {step === 1 && (
+            <button
+                type="button"
+                onClick={handleVoltarPasso1}
+                className="absolute top-6 left-4 bg-white/10 hover:bg-white/20 text-white p-2 rounded-full transition-all"
+                aria-label="Voltar"
+            >
+                <IconChevronLeft size={20} strokeWidth={2} />
+            </button>
+        )}
+        {/* ── FIM NOVO ── */}
         <h1 className="text-3xl font-bold">
           <span style={{ color: '#9B7FD4' }}>P</span><span style={{ color: '#FF7B54' }}>a</span><span style={{ color: '#5CC8B0' }}>r</span><span style={{ color: '#FFB830' }}>e</span><span style={{ color: '#FF9BB5' }}>n</span><span style={{ color: '#9B7FD4' }}>t</span><span style={{ color: '#FF7B54' }}>a</span>
         </h1>
