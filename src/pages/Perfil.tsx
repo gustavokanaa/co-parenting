@@ -2,6 +2,7 @@
     import { useNavigate } from 'react-router-dom'
     import { supabase } from '../lib/supabase'
     import { labelVinculo } from '../lib/vinculos'
+    import { buscarNomesAtuais } from '../lib/nomes'
     import BottomNav from '../components/BottomNav'
     import { PerfilSkeleton } from '../components/Skeleton'
     import { IconSettings } from '@tabler/icons-react' // ── NOVO ──
@@ -75,7 +76,7 @@
         if (!membroData) { navigate('/cadastro-crianca'); return }
 
         // Independentes entre si (dependem só de crianca_id) → paralelas
-        const [{ data: membroCompleto }, { data: criancaData }, { data: membrosData }] = await Promise.all([
+        const [{ data: membroCompleto }, { data: criancaData }, { data: membrosData }, mapaNomes] = await Promise.all([
         supabase
             .from('membros_familia')
             .select('papel')
@@ -89,9 +90,10 @@
             .single(),
         supabase
             .from('membros_familia')
-            .select('nome, vinculo')
+            .select('user_id, vinculo')
             .eq('crianca_id', membroData.crianca_id)
             .eq('ativo', true),
+        buscarNomesAtuais(membroData.crianca_id),
         ])
 
         if (membroCompleto) setPapel(membroCompleto.papel)
@@ -113,7 +115,12 @@
         })
         }
 
-        if (membrosData) setMembros(membrosData)
+        if (membrosData) {
+            setMembros(membrosData.map(m => ({
+                nome: mapaNomes[m.user_id] ?? 'Responsável',
+                vinculo: m.vinculo,
+            })))
+        }
         setLoading(false)
     }
 

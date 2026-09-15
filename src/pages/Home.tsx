@@ -6,6 +6,7 @@ import BottomNav from '../components/BottomNav'
 import { HomeSkeleton } from '../components/Skeleton'
 // ── NOVO — feed de atividade: reaproveita o que já existe em Diario, sem duplicar lógica ──
 import { TAGS, type Post, formatarTempo, getCorAvatar, getIniciais } from '../lib/diario'
+import { buscarNomesAtuais, nomeExibidoAutor } from '../lib/nomes'
 import { IconHeart, IconMessageCircle, IconNotebook } from '@tabler/icons-react'
 // ── FIM NOVO ──
 
@@ -41,6 +42,7 @@ export default function Home() {
     // ── NOVO — feed de atividade ──
     const [postsRecentes, setPostsRecentes] = useState<Post[]>([])
     const [contagemRespostas, setContagemRespostas] = useState<Record<string, number>>({})
+    const [mapaNomes, setMapaNomes] = useState<Record<string, string>>({})
     // ── FIM NOVO ──
 
     function calcularIdade(dataNascimento: string) {
@@ -100,6 +102,7 @@ export default function Home() {
                 { data: membrosData },
                 { data: eventosData },
                 { data: postsData }, // ── NOVO — feed de atividade ──
+                mapaNomesAtual,
             ] = await Promise.all([
                 supabase
                     .from('membros_familia')
@@ -114,7 +117,7 @@ export default function Home() {
                     .single(),
                 supabase
                     .from('membros_familia')
-                    .select('nome, vinculo')
+                    .select('user_id, vinculo')
                     .eq('crianca_id', criancaId)
                     .eq('ativo', true),
                 supabase
@@ -133,11 +136,18 @@ export default function Home() {
                     .is('resposta_a', null)
                     .order('created_at', { ascending: false })
                     .limit(3),
+                buscarNomesAtuais(criancaId),
             ])
 
+            setMapaNomes(mapaNomesAtual)
             if (membroCompleto) setPapel(membroCompleto.papel)
             if (criancaData) setCrianca(criancaData)
-            if (membrosData) setMembros(membrosData)
+            if (membrosData) {
+                setMembros(membrosData.map(m => ({
+                    nome: mapaNomesAtual[m.user_id] ?? 'Responsável',
+                    vinculo: m.vinculo,
+                })))
+            }
             if (eventosData) setEventos(eventosData)
 
             // ── NOVO — feed de atividade: conta respostas diretas de cada post em paralelo.
@@ -287,6 +297,7 @@ export default function Home() {
                             {postsRecentes.map(post => {
                                 const tagCfg = post.tag ? TAGS.find(t => t.key === post.tag) : null
                                 const qtdRespostas = contagemRespostas[post.id] ?? 0
+                                const nomePost = nomeExibidoAutor(post.autor_id, post.autor_nome, mapaNomes)
                                 return (
                                     <div
                                         key={post.id}
@@ -301,11 +312,11 @@ export default function Home() {
                                                     color: post.autor_papel === 'responsavel_principal' ? '#B85C38' : '#7B5B9E',
                                                 }}
                                             >
-                                                {getIniciais(post.autor_nome)}
+                                                {getIniciais(nomePost)}
                                             </div>
                                             <div className="flex-1 min-w-0">
                                                 <p className="text-sm font-semibold text-[#2A1F3D] truncate">
-                                                    {post.autor_nome} · {labelVinculo(post.autor_vinculo)}
+                                                    {nomePost} · {labelVinculo(post.autor_vinculo)}
                                                 </p>
                                                 <p className="text-[10px] text-[#8A7A9B]">{formatarTempo(post.created_at)}</p>
                                             </div>

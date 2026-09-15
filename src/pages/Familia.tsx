@@ -2,6 +2,7 @@
     import { useNavigate } from 'react-router-dom'
     import { supabase } from '../lib/supabase'
     import { VINCULOS, labelVinculo, emojiVinculo, corVinculo } from '../lib/vinculos'
+    import { buscarNomesAtuais } from '../lib/nomes'
     import BottomNav from '../components/BottomNav'
     import { FamiliaSkeleton } from '../components/Skeleton'
     import { IconTrash, IconLogout } from '@tabler/icons-react' // ── NOVO ──
@@ -65,7 +66,7 @@ export default function Familia() {
         setMeuPapel(membroAtual.papel)
 
         // Independentes entre si (dependem só de criancaId) → paralelas
-        const [{ data: criancaData }, { data: membros }] = await Promise.all([
+        const [{ data: criancaData }, { data: membros }, mapaNomes] = await Promise.all([
             supabase
                 .from('criancas')
                 .select('nome')
@@ -73,10 +74,11 @@ export default function Familia() {
                 .single(),
             supabase
                 .from('membros_familia')
-                .select('id, nome, vinculo, papel, created_at, user_id')
+                .select('id, vinculo, papel, created_at, user_id')
                 .eq('crianca_id', criancaId)
                 .eq('ativo', true)
                 .order('created_at', { ascending: true }),
+            buscarNomesAtuais(criancaId),
         ])
 
         if (criancaData) setCriancaNome(criancaData.nome)
@@ -84,6 +86,7 @@ export default function Familia() {
         if (membros) {
             const comVoce = membros.map(m => ({
             ...m,
+            nome: mapaNomes[m.user_id] ?? 'Responsável',
             desde: new Date(m.created_at).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }),
             voce: m.user_id === userData.user.id,
             }))

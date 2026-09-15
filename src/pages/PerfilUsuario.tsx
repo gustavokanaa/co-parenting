@@ -53,21 +53,11 @@ export default function PerfilUsuario() {
         const { error: erroAuth } = await supabase.auth.updateUser({
             data: { nome_completo: nomeAparado },
         })
-        if (erroAuth) {
-            setSalvandoNome(false)
-            setMsgNome({ tipo: 'erro', texto: 'Erro ao salvar o nome. Tente novamente.' })
-            return
-        }
-
-        // Propaga para membros_familia.nome e posts_diario.autor_nome (Família/Diário/feed da Home)
-        const { error: erroPropagacao } = await supabase.rpc('atualizar_nome_em_familia', {
-            p_novo_nome: nomeAparado,
-        })
 
         setSalvandoNome(false)
 
-        if (erroPropagacao) {
-            setMsgNome({ tipo: 'erro', texto: 'Nome de login salvo, mas não deu pra atualizar em Família/Diário. Tente de novo.' })
+        if (erroAuth) {
+            setMsgNome({ tipo: 'erro', texto: 'Erro ao salvar o nome. Tente novamente.' })
             return
         }
 

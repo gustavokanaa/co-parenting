@@ -1,49 +1,64 @@
 -- ─────────────────────────────────────────────────────────────────────────
--- Propagação de nome do usuário (tela "Meu Perfil")
+-- Nome do usuário (tela "Meu Perfil") — leitura sob demanda, sem propagação
 --
--- O nome do usuário logado é armazenado em 3 lugares:
---   1. auth.users.user_metadata.nome_completo (fonte "de login" — atualizada
---      direto pelo client via supabase.auth.updateUser({ data: {...} }))
---   2. membros_familia.nome (cópia usada em Familia.tsx)
---   3. posts_diario.autor_nome (cópia gravada em cada post no momento em
---      que foi publicado, usada em Diario.tsx e no feed da Home)
+-- ANTES: o nome do usuário era gravado em 3 lugares (auth.users.user_metadata,
+-- membros_familia.nome, posts_diario.autor_nome), e editar o nome em "Meu
+-- Perfil" tentava propagar a mudança pras 2 cópias via
+-- atualizar_nome_em_familia(). Essa propagação podia falhar (erro relatado:
+-- "alteração foi realizada, mas não foi possível seguir com a alteração na
+-- família/diário"), deixando o dado inconsistente entre telas.
 --
--- Esta função propaga o nome novo para (2) e (3) de uma vez, escopada
--- SEMPRE ao próprio usuário autenticado (auth.uid()).
+-- AGORA: auth.users.user_metadata.nome_completo é a ÚNICA fonte de verdade.
+-- Editar o nome só atualiza ela (supabase.auth.updateUser) — não existe mais
+-- nenhuma propagação manual. membros_familia.nome e posts_diario.autor_nome
+-- continuam existindo na tabela (não foram removidas), mas o app não lê mais
+-- delas para exibir o nome de um membro atualmente na família — ele resolve
+-- o nome sempre a partir de auth.users, via a função abaixo.
 --
--- Por que SECURITY DEFINER em vez de update direto do client:
---   membros_familia já tem policy de UPDATE liberando "user_id = auth.uid()"
---   sem restringir quais colunas podem mudar — daria pra usar update direto
---   ali. Mas a policy de UPDATE de posts_diario é desconhecida/potencialmente
---   ampla (o toggleCurtida do Diário já atualiza o campo "reacoes" de posts
---   de QUALQUER membro da família, então a policy não é só "autor_id = uid").
---   Em vez de depender dessa policy (que pode permitir mais do que deveria,
---   ex.: trocar crianca_id de um post), a função abaixo roda com privilégio
---   de dono da tabela e só toca exatamente nas colunas nome/autor_nome do
---   próprio usuário — nada mais.
+-- Exceção: posts_diario.autor_nome ainda É lido como fallback exclusivamente
+-- para posts cujo autor não está mais na família (saiu ou foi removido) —
+-- membros_familia é hard-delete (sem soft-delete/histórico), então nesse caso
+-- não existe outra fonte de verdade disponível além do nome salvo no post.
+--
+-- Por que SECURITY DEFINER: o client (papel "authenticated") não tem acesso
+-- de leitura ao schema auth (auth.users), então não dá pra fazer esse join
+-- direto do front. A função roda com privilégio de dono, lê
+-- auth.users.raw_user_meta_data, e só retorna nomes de membros da MESMA
+-- criança de quem está chamando — quem chama precisa ser membro ativo dessa
+-- criança (mesmo padrão de sou_responsavel_principal_de(), evitando checagem
+-- solta sem função definer).
 --
 -- Rode este script no SQL Editor do Supabase (projeto Parenta).
 -- Idempotente: pode ser executado novamente sem erro.
 -- ─────────────────────────────────────────────────────────────────────────
 
-create or replace function public.atualizar_nome_em_familia(p_novo_nome text)
-returns void
+-- Remove a função de propagação antiga — não deve mais ser chamada por nada.
+drop function if exists public.atualizar_nome_em_familia(text);
+
+create or replace function public.nomes_membros_familia(p_crianca_id uuid)
+returns table (user_id uuid, nome text)
 language sql
 security definer
 set search_path = public
+stable
 as $func$
-    update public.membros_familia
-    set nome = p_novo_nome
-    where user_id = auth.uid();
-
-    update public.posts_diario
-    set autor_nome = p_novo_nome
-    where autor_id = auth.uid();
+    select mf.user_id, coalesce(u.raw_user_meta_data->>'nome_completo', 'Responsável') as nome
+    from public.membros_familia mf
+    join auth.users u on u.id = mf.user_id
+    where mf.crianca_id = p_crianca_id
+      and exists (
+          select 1
+          from public.membros_familia eu
+          where eu.crianca_id = p_crianca_id
+            and eu.user_id = auth.uid()
+            and eu.ativo = true
+      );
 $func$;
 
-grant execute on function public.atualizar_nome_em_familia(text) to authenticated;
+grant execute on function public.nomes_membros_familia(uuid) to authenticated;
 
 -- ─────────────────────────────────────────────────────────────────────────
--- Verificação rápida (opcional): confirma que a função foi criada.
--- select proname, prosecdef from pg_proc where proname = 'atualizar_nome_em_familia';
+-- Verificação rápida (opcional):
+-- select proname from pg_proc where proname = 'atualizar_nome_em_familia'; -- deve voltar vazio
+-- select proname, prosecdef from pg_proc where proname = 'nomes_membros_familia';
 -- ─────────────────────────────────────────────────────────────────────────

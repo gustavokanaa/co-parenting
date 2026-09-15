@@ -9,6 +9,7 @@ import { labelVinculo } from '../lib/vinculos'
 // módulo compartilhado pra poderem ser reaproveitados em Home.tsx (feed de
 // atividade) sem duplicar lógica — comportamento idêntico ao anterior
 import { TAGS, type Post, formatarTempo, getCorAvatar, getIniciais } from '../lib/diario'
+import { buscarNomesAtuais, nomeExibidoAutor } from '../lib/nomes'
 import BottomNav from '../components/BottomNav'
 import { DiarioSkeleton } from '../components/Skeleton'
 
@@ -31,6 +32,7 @@ export default function Diario() {
     const [respondendo, setRespondendo] = useState<string | null>(null)
     const [textoResposta, setTextoResposta] = useState<Record<string, string>>({})
     const [respostas, setRespostas] = useState<Record<string, Post[]>>({})
+    const [mapaNomes, setMapaNomes] = useState<Record<string, string>>({})
     const [temMaisPosts, setTemMaisPosts] = useState(false)
     const [carregandoMais, setCarregandoMais] = useState(false)
     const [carregandoInicial, setCarregandoInicial] = useState(true)
@@ -69,16 +71,18 @@ export default function Diario() {
             setCriancaId(membroData.crianca_id)
 
             // Independentes entre si (dependem só de crianca_id) → paralelas
-            const [{ data: criancaData }] = await Promise.all([
+            const [{ data: criancaData }, mapaNomesAtual] = await Promise.all([
                 supabase
                     .from('criancas')
                     .select('nome')
                     .eq('id', membroData.crianca_id)
                     .single(),
+                buscarNomesAtuais(membroData.crianca_id),
                 carregarPosts(membroData.crianca_id),
             ])
 
             if (criancaData) setCriancaNome(criancaData.nome)
+            setMapaNomes(mapaNomesAtual)
             setCarregandoInicial(false)
         }
         carregarDados()
@@ -274,7 +278,7 @@ export default function Diario() {
         // igual ao Instagram — respondendo direto ao post-pai não leva menção
         const alvoEhResposta = alvo.resposta_a !== null
         const textoFinal = alvoEhResposta
-            ? `@${alvo.autor_nome.split(' ')[0]} ${textoDigitado}`
+            ? `@${nomeExibidoAutor(alvo.autor_id, alvo.autor_nome, mapaNomes).split(' ')[0]} ${textoDigitado}`
             : textoDigitado
 
         const { error } = await supabase.from('posts_diario').insert({
@@ -303,7 +307,7 @@ export default function Diario() {
                 <textarea
                     value={textoResposta[alvo.id] || ''}
                     onChange={e => setTextoResposta(prev => ({ ...prev, [alvo.id]: e.target.value }))}
-                    placeholder={`Responder para ${alvo.autor_nome.split(' ')[0]}...`}
+                    placeholder={`Responder para ${nomeExibidoAutor(alvo.autor_id, alvo.autor_nome, mapaNomes).split(' ')[0]}...`}
                     className="w-full text-sm text-[#2A1F3D] placeholder-[#C5B8D8] outline-none resize-none h-14 bg-[#FAF6FF] rounded-xl px-3 py-2 border border-[#E8D5F0]"
                 />
                 <div className="flex justify-end gap-2 mt-2">
@@ -402,6 +406,7 @@ export default function Diario() {
                 <div className="flex flex-col gap-4">
                     {posts.map(post => {
                         const tagCfg = post.tag ? TAGS.find(t => t.key === post.tag) : null
+                        const nomePost = nomeExibidoAutor(post.autor_id, post.autor_nome, mapaNomes)
                         return (
                             <div key={post.id} className="bg-white rounded-2xl overflow-hidden shadow-sm relative">
                                 {post.autor_id === userId && (
@@ -421,11 +426,11 @@ export default function Diario() {
                                             color: post.autor_papel === 'responsavel_principal' ? '#B85C38' : '#7B5B9E',
                                         }}
                                     >
-                                        {getIniciais(post.autor_nome)}
+                                        {getIniciais(nomePost)}
                                     </div>
                                     <div className="flex-1 min-w-0 pr-8">
                                         <p className="text-sm font-semibold text-[#2A1F3D]">
-                                            {post.autor_nome} · {labelVinculo(post.autor_vinculo)}
+                                            {nomePost} · {labelVinculo(post.autor_vinculo)}
                                         </p>
                                         <p className="text-[10px] text-[#8A7A9B]">
                                             {formatarTempo(post.created_at)} · {post.autor_papel === 'responsavel_principal' ? 'Responsável Principal' : 'Participante Familiar'}
@@ -470,7 +475,9 @@ export default function Diario() {
                                      recuadas abaixo do post original (estilo comentários do Instagram) */}
                                 {(respostas[post.id] || []).length > 0 && (
                                     <div className="flex flex-col gap-3 px-4 pb-3 pt-1 border-t border-[#E8D5F0]">
-                                        {respostas[post.id].map(resposta => (
+                                        {respostas[post.id].map(resposta => {
+                                            const nomeResposta = nomeExibidoAutor(resposta.autor_id, resposta.autor_nome, mapaNomes)
+                                            return (
                                             <div key={resposta.id}>
                                                 <div className="flex items-start gap-2 pl-4 border-l-2 border-[#E8D5F0]">
                                                     <div
@@ -480,11 +487,11 @@ export default function Diario() {
                                                             color: resposta.autor_papel === 'responsavel_principal' ? '#B85C38' : '#7B5B9E',
                                                         }}
                                                     >
-                                                        {getIniciais(resposta.autor_nome)}
+                                                        {getIniciais(nomeResposta)}
                                                     </div>
                                                     <div className="flex-1 min-w-0">
                                                         <p className="text-xs leading-snug">
-                                                            <span className="font-semibold text-[#2A1F3D]">{resposta.autor_nome}</span>
+                                                            <span className="font-semibold text-[#2A1F3D]">{nomeResposta}</span>
                                                             {' '}
                                                             <span className="text-[#4A3A6E]">{resposta.texto}</span>
                                                         </p>
@@ -511,7 +518,7 @@ export default function Diario() {
 
                                                 {respondendo === resposta.id && renderCaixaResposta(resposta, post.id, true)}
                                             </div>
-                                        ))}
+                                        )})}
                                     </div>
                                 )}
 
