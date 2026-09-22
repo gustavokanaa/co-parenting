@@ -6,6 +6,10 @@
   { id: 'tia', label: 'Tia', emoji: '👩‍👧', cor: '#E8F4EC' },
   { id: 'tio', label: 'Tio', emoji: '👨‍👧', cor: '#E8F4EC' },
   { id: 'responsavel', label: 'Responsável Legal', emoji: '🧑‍⚖️', cor: '#FFF8E1' },
+  // ── NOVO ──
+  { id: 'guardiao', label: 'Guardião(a)', emoji: '🛡️', cor: '#E0F0FA' },
+  { id: 'outro', label: 'Outro', emoji: '🧑', cor: '#F0F0F0' },
+  // ── FIM NOVO ──
 ]
 
 const BY_ID = Object.fromEntries(VINCULOS.map(v => [v.id, v]))
