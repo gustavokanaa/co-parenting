@@ -78,7 +78,10 @@ export default function PerfilUsuario() {
         setSalvandoEmail(true)
         setMsgEmail(null)
 
-        const { error } = await supabase.auth.updateUser({ email: emailAparado })
+        const { error } = await supabase.auth.updateUser(
+            { email: emailAparado },
+            { emailRedirectTo: window.location.origin }
+        )
 
         setSalvandoEmail(false)
 
