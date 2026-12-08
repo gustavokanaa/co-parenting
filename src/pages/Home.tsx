@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { labelVinculo } from '../lib/vinculos'
 import BottomNav from '../components/BottomNav'
 import { HomeSkeleton } from '../components/Skeleton'
+import AvatarCrianca from '../components/AvatarCrianca' // ── NOVO — foto da criança ──
 // ── NOVO — feed de atividade: reaproveita o que já existe em Diario, sem duplicar lógica ──
 import { TAGS, type Post, formatarTempo, getCorAvatar, getIniciais } from '../lib/diario'
 import { buscarNomesAtuais, nomeExibidoAutor } from '../lib/nomes'
@@ -15,6 +16,7 @@ interface Crianca {
     nome: string
     data_nascimento: string
     emoji: string
+    foto_url: string | null // ── NOVO — caminho no bucket "fotos" ──
 }
 
 interface Membro {
@@ -112,7 +114,7 @@ export default function Home() {
                     .single(),
                 supabase
                     .from('criancas')
-                    .select('id, nome, data_nascimento, emoji')
+                    .select('id, nome, data_nascimento, emoji, foto_url')
                     .eq('id', criancaId)
                     .single(),
                 supabase
@@ -205,9 +207,7 @@ export default function Home() {
             {/* Card da criança */}
             {crianca && (
                 <div className="mx-5 mt-5 bg-gradient-to-br from-[#9B7FD4] to-[#7B5BB4] rounded-3xl p-5 flex items-center gap-4">
-                    <div className="w-14 h-14 rounded-full bg-white/20 flex items-center justify-center text-3xl flex-shrink-0">
-                        {crianca.emoji || '🧒'}
-                    </div>
+                    <AvatarCrianca fotoPath={crianca.foto_url} emoji={crianca.emoji} className="w-14 h-14 text-3xl flex-shrink-0" />
                     <div>
                         <p className="text-white font-bold text-lg">{crianca.nome}</p>
                         <p className="text-white/70 text-xs mt-0.5">

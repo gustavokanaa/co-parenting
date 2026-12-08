@@ -5,12 +5,17 @@
     import { buscarNomesAtuais } from '../lib/nomes'
     import BottomNav from '../components/BottomNav'
     import { PerfilSkeleton } from '../components/Skeleton'
-    import { IconSettings } from '@tabler/icons-react' // ── NOVO ──
+    import { IconSettings, IconCamera } from '@tabler/icons-react' // ── NOVO ──
+    // ── NOVO — foto da criança (Storage) ──
+    import AvatarCrianca from '../components/AvatarCrianca'
+    import { enviarFotoCrianca, removerFoto } from '../lib/fotos'
+    // ── FIM NOVO ──
 
     interface Crianca {
     id: string
     nome: string
     emoji: string
+    foto_url: string | null // ── NOVO — caminho no bucket "fotos", não é URL ──
     data_nascimento: string
     tipo_sanguineo: string
     alergias: string
@@ -47,6 +52,42 @@
         escola: '', serie: '', periodo: '', professora: '',
     })
     // ── FIM EDIÇÃO ────────────────────────────────────────────────────
+
+    // ── NOVO — foto da criança ────────────────────────────────────────
+    const [enviandoFoto, setEnviandoFoto] = useState(false)
+    const [erroFoto, setErroFoto] = useState('')
+
+    async function trocarFoto(e: React.ChangeEvent<HTMLInputElement>) {
+        const arquivo = e.target.files?.[0]
+        e.target.value = '' // permite escolher o mesmo arquivo de novo
+        if (!arquivo || !crianca) return
+        if (!arquivo.type.startsWith('image/')) { setErroFoto('Escolha uma imagem.'); return }
+
+        setEnviandoFoto(true)
+        setErroFoto('')
+        const fotoAntiga = crianca.foto_url
+        try {
+            const novoCaminho = await enviarFotoCrianca(crianca.id, arquivo)
+            // .select() para detectar bloqueio silencioso de RLS (0 linhas afetadas)
+            const { data, error } = await supabase
+                .from('criancas')
+                .update({ foto_url: novoCaminho })
+                .eq('id', crianca.id)
+                .select('id')
+            if (error || !data || data.length === 0) {
+                await removerFoto(novoCaminho) // não deixa arquivo órfão
+                throw error ?? new Error('Sem permissão para alterar a foto')
+            }
+            setCrianca({ ...crianca, foto_url: novoCaminho })
+            if (fotoAntiga) await removerFoto(fotoAntiga)
+        } catch (err) {
+            console.error('[perfil] erro ao trocar foto', err)
+            setErroFoto('Não foi possível salvar a foto. Tente novamente.')
+        } finally {
+            setEnviandoFoto(false)
+        }
+    }
+    // ── FIM NOVO ──────────────────────────────────────────────────────
 
     function calcularIdade(dataNascimento: string) {
         const hoje = new Date()
@@ -192,9 +233,26 @@
                 <IconSettings size={18} strokeWidth={1.75} />
             </button>
             {/* ── FIM NOVO ── */}
-            <div className="w-20 h-20 rounded-full bg-white/20 flex items-center justify-center text-4xl border-2 border-white/30 mb-3">
-            {crianca?.emoji || '🧒'}
+            {/* ── NOVO — avatar com foto; Responsável Principal pode trocar ── */}
+            <div className="relative mb-3">
+                <AvatarCrianca
+                    fotoPath={crianca?.foto_url}
+                    emoji={crianca?.emoji}
+                    className={`w-20 h-20 text-4xl border-2 border-white/30 ${enviandoFoto ? 'opacity-50' : ''}`}
+                />
+                {papel === 'responsavel_principal' && (
+                    <label
+                        title="Trocar foto"
+                        className={`absolute -bottom-1 -right-1 bg-[#FF7B54] text-white p-1.5 rounded-full border-2 border-white shadow ${enviandoFoto ? 'pointer-events-none' : 'cursor-pointer'}`}
+                    >
+                        <IconCamera size={14} strokeWidth={2} />
+                        <input type="file" accept="image/*" className="hidden" onChange={trocarFoto} disabled={enviandoFoto} />
+                    </label>
+                )}
             </div>
+            {enviandoFoto && <p className="text-white/80 text-xs mb-2">Enviando foto…</p>}
+            {erroFoto && <p className="text-[#FFD0C2] text-xs mb-2">{erroFoto}</p>}
+            {/* ── FIM NOVO ── */}
             <h1 className="text-white text-2xl font-bold">{crianca?.nome}</h1>
             <p className="text-white/60 text-sm mt-1">
             {crianca ? `${calcularIdade(crianca.data_nascimento)} anos · Nascido em ${formatarData(crianca.data_nascimento)}` : ''}
